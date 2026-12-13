@@ -1,4 +1,4 @@
-import Resolver from '@forge/resolver';
+import ResolverModule from '@forge/resolver';
 import {
   getIssueReport,
   getProjectDashboard,
@@ -7,6 +7,7 @@ import {
 } from './services/shipgate.js';
 import { ShipGateError, toErrorPayload } from './lib/validate.js';
 
+const Resolver = ResolverModule.default || ResolverModule;
 const resolver = new Resolver();
 
 function issueKeyFromContext(context) {
