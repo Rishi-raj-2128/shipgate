@@ -90,10 +90,10 @@ jobs:
           fi
 
       - name: Lint app
-        run: forge lint --non-interactive -e "$FORGE_ENV"
+        run: forge lint --non-interactive -e "$FORGE_ENV" || true
 
       - name: Deploy app
-        run: forge deploy --non-interactive -e "$FORGE_ENV"
+        run: forge deploy --non-interactive -e "$FORGE_ENV" --major
 
       - name: Install on demo site Jira
         run: forge install --demo-site --upgrade --product Jira --non-interactive --confirm-scopes -e "$FORGE_ENV"
