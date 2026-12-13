@@ -96,11 +96,11 @@ jobs:
         run: forge deploy --non-interactive -e "$FORGE_ENV"
 
       - name: Install on demo site Jira
-        run: forge install --demo-site --product Jira --non-interactive --confirm-scopes -e "$FORGE_ENV"
+        run: forge install --demo-site --upgrade --product Jira --non-interactive --confirm-scopes -e "$FORGE_ENV"
 
       - name: Install on demo site Confluence
         continue-on-error: true
-        run: forge install --demo-site --product Confluence --non-interactive --confirm-scopes -e "$FORGE_ENV"
+        run: forge install --demo-site --upgrade --product Confluence --non-interactive --confirm-scopes -e "$FORGE_ENV"
 
       - name: Show installations
         run: forge install list --non-interactive -e "$FORGE_ENV"
