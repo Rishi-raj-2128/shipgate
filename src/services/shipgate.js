@@ -117,7 +117,7 @@ async function fetchRemoteLinks(issueKey, warnings) {
 async function fetchConfluencePage(pageId) {
   const response = await requestWithRetry(
     () => api.asUser().requestConfluence(
-      route`/wiki/rest/api/content/${pageId}?expand=body.storage,version,space`,
+      route`/wiki/api/v2/pages/${pageId}?body-format=storage`,
       { headers: { Accept: 'application/json' } }
     ),
     'Confluence',
@@ -127,9 +127,9 @@ async function fetchConfluencePage(pageId) {
   return {
     id: page.id,
     title: page.title || `Confluence page ${pageId}`,
-    space: page.space?.name || '',
+    space: page.spaceId || '',
     version: page.version?.number || null,
-    excerpt: stripHtml(page.body?.storage?.value || '').slice(0, 2000)
+    excerpt: stripHtml(page.body?.storage?.value || page.body?.value || '').slice(0, 2000)
   };
 }
 
