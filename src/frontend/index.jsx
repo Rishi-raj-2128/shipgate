@@ -244,7 +244,7 @@ function ProjectDashboard() {
 const App = () => {
   const context = useProductContext();
   const type = context?.extension?.type || '';
-  const isProject = type.includes('projectPage') || Boolean(context?.extension?.project);
+  const isProject = type.includes('projectPage') || (!context?.extension?.issue && Boolean(context?.extension?.project));
   return isProject ? <ProjectDashboard /> : <IssuePanel />;
 };
 
