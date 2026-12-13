@@ -91,6 +91,8 @@ permissions:
     - read:jira-work
     - write:jira-work
     - read:confluence-content.all
+    - read:page:confluence
+    - read:space:confluence
 app:
   runtime:
     name: nodejs24.x
