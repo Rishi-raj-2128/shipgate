@@ -1,0 +1,94 @@
+name: Forge deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Forge environment
+        required: true
+        default: development
+        type: choice
+        options:
+          - development
+          - staging
+          - production
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      FORGE_ENV: ${{ inputs.environment }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check secrets are present
+        run: |
+          if [ -z "$FORGE_EMAIL" ] || [ -z "$FORGE_API_TOKEN" ]; then
+            echo "FORGE_EMAIL and FORGE_API_TOKEN repository secrets are required."
+            exit 1
+          fi
+          echo "Forge secrets are present."
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Install Forge CLI
+        run: npm install -g @forge/cli@16.1.0
+
+      - name: Configure Forge CLI
+        run: forge settings set usage-analytics false
+
+      - name: Verify Forge login
+        run: forge whoami --non-interactive
+
+      - name: Provision demo site
+        run: forge site provision --non-interactive
+
+      - name: Register app if needed
+        run: |
+          if grep -q "00000000-0000-0000-0000-000000000000" manifest.yml; then
+            forge register ShipGate --non-interactive --accept-terms --personal
+          else
+            echo "App id already present in manifest.yml."
+          fi
+
+      - name: Save registered app id
+        run: |
+          if ! git diff --quiet manifest.yml; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add manifest.yml
+            git commit -m "Register ShipGate Forge app"
+            git push
+          fi
+
+      - name: Lint app
+        run: forge lint --non-interactive -e "$FORGE_ENV"
+
+      - name: Deploy app
+        run: forge deploy --non-interactive -e "$FORGE_ENV"
+
+      - name: Install on demo site Jira
+        run: forge install --demo-site --product Jira --non-interactive --confirm-scopes -e "$FORGE_ENV"
+
+      - name: Install on demo site Confluence
+        continue-on-error: true
+        run: forge install --demo-site --product Confluence --non-interactive --confirm-scopes -e "$FORGE_ENV"
+
+      - name: Show installations
+        run: forge install list --non-interactive -e "$FORGE_ENV"
