@@ -115,7 +115,7 @@ function IssuePanel() {
           <Stack key={check.id} space="space.025">
             <Inline space="space.100" alignBlock="center">
               <Text>
-                <strong>{check.label}</strong>
+                {check.label}
               </Text>
               <Lozenge appearance={checkAppearance(check.status)}>
                 {check.status} {check.points}/{check.maxPoints}
@@ -216,7 +216,7 @@ function ProjectDashboard() {
           <Stack key={row.key} space="space.025">
             <Inline space="space.100" alignBlock="center">
               <Text>
-                <strong>#{row.rank} {row.key}</strong> {row.summary}
+                #{row.rank} {row.key} {row.summary}
               </Text>
               <Lozenge appearance={verdictAppearance(row.verdict)}>
                 {row.score}/100 {row.verdict}
