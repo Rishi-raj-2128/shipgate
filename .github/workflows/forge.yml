@@ -67,7 +67,14 @@ jobs:
       - name: Register app if needed
         run: |
           if grep -q "00000000-0000-0000-0000-000000000000" manifest.yml; then
-            forge register ShipGate --non-interactive --accept-terms --personal
+            forge developer-spaces create ShipGateSpace --non-interactive --json || true
+            SPACE_ID="$(forge developer-spaces list --non-interactive --json | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);const a=Array.isArray(j)?j:(j.developerSpaces||j.spaces||j.results||[]);console.log(a[0]?.id||a[0]?.developerSpaceId||'')}catch(e){console.log('')}})")"
+            echo "Developer space id present: $([ -n "$SPACE_ID" ] && echo yes || echo no)"
+            if [ -n "$SPACE_ID" ]; then
+              forge register ShipGate --non-interactive --accept-terms --developer-space-id "$SPACE_ID"
+            else
+              forge register ShipGate --non-interactive --accept-terms
+            fi
           else
             echo "App id already present in manifest.yml."
           fi
