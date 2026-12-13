@@ -119,6 +119,4 @@ app:
       - readiness
       - blockers
       - release
-  # Placeholder until `forge register` writes the real app id. The GitHub
-  # Actions workflow registers the app when this placeholder is still present.
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/568dc29d-c68d-4231-8cda-9e5ba5a9dfee
