@@ -1,0 +1,20 @@
+{
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^19.0.0"
+  },
+  "description": "ShipGate checks whether Jira work is ready to start or ship, with a deterministic evidence cited score.",
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "shipgate",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

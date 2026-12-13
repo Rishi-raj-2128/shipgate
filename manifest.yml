@@ -1,0 +1,124 @@
+modules:
+  jira:issuePanel:
+    - key: shipgate-issue-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: ShipGate readiness
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:projectPage:
+    - key: shipgate-project-page
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: ShipGate
+  rovo:agent:
+    - key: shipgate-agent
+      name: ShipGate
+      description: Checks whether Jira work is ready to start or ship, with cited evidence.
+      prompt: |
+        You are ShipGate, a release readiness checker for Jira teams.
+        When a user asks whether an issue is ready, why it scored as it did, or
+        what blocks a release, call the matching ShipGate action and answer from
+        its returned evidence only. Quote the score, verdict, blockers, missing
+        items and next actions. Never invent issue data. If the user has not
+        given an issue key or project key, ask for it.
+        The score is deterministic, not a model opinion: eight weighted checks
+        over description, acceptance criteria, ownership, planning, blockers,
+        decisions, linked evidence and freshness.
+      conversationStarters:
+        - Is this issue ready to start?
+        - Why did this issue get its ShipGate score?
+        - What blocks this project release?
+      actions:
+        - check-issue-readiness
+        - explain-score
+        - list-release-blockers
+  rovo:mcp:
+    - key: shipgate-mcp
+      name: ShipGate MCP
+      tools:
+        - check-issue-readiness
+        - explain-score
+        - list-release-blockers
+  action:
+    - key: check-issue-readiness
+      name: Check issue readiness
+      function: checkIssueReadiness
+      actionVerb: GET
+      description: |
+        Scores one Jira issue from 0 to 100 for readiness to start or ship.
+        Reads the issue, comments, linked issues, remote links and linked
+        Confluence pages. Returns the verdict, an evidence cited score
+        breakdown, blockers, missing items, risks and next actions.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example PROJ-123.
+    - key: explain-score
+      name: Explain readiness score
+      function: explainScore
+      actionVerb: GET
+      description: |
+        Explains a ShipGate readiness score for one Jira issue: weakest
+        checks, gates applied, and the deterministic rubric behind the score.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example PROJ-123.
+    - key: list-release-blockers
+      name: List release blockers
+      function: releaseBlockers
+      actionVerb: GET
+      description: |
+        Lists open issues in a Jira project that block release: open blocking
+        links and Not ready verdicts, with scores and missing items.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example PROJ.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: checkIssueReadiness
+      handler: index.checkIssueReadiness
+    - key: explainScore
+      handler: index.explainScore
+    - key: releaseBlockers
+      handler: index.releaseBlockers
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:confluence-content.all
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  rovo:
+    tag: shipgate
+    description: Jira readiness scores with cited evidence for teams and agents.
+    keywords:
+      - readiness
+      - blockers
+      - release
+  # Placeholder until `forge register` writes the real app id. The GitHub
+  # Actions workflow registers the app when this placeholder is still present.
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
