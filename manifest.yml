@@ -45,14 +45,9 @@ modules:
         - list-release-blockers
   action:
     - key: check-issue-readiness
-      name: Check issue readiness
       function: checkIssueReadiness
       actionVerb: GET
-      description: |
-        Scores one Jira issue from 0 to 100 for readiness to start or ship.
-        Reads the issue, comments, linked issues, remote links and linked
-        Confluence pages. Returns the verdict, an evidence cited score
-        breakdown, blockers, missing items, risks and next actions.
+      description: Scores Jira issue readiness with cited evidence.
       inputs:
         issueKey:
           title: Issue key
@@ -60,12 +55,9 @@ modules:
           required: true
           description: The Jira issue key, for example PROJ-123.
     - key: explain-score
-      name: Explain readiness score
       function: explainScore
       actionVerb: GET
-      description: |
-        Explains a ShipGate readiness score for one Jira issue: weakest
-        checks, gates applied, and the deterministic rubric behind the score.
+      description: Explains a ShipGate readiness score and gates.
       inputs:
         issueKey:
           title: Issue key
@@ -73,12 +65,9 @@ modules:
           required: true
           description: The Jira issue key, for example PROJ-123.
     - key: list-release-blockers
-      name: List release blockers
       function: releaseBlockers
       actionVerb: GET
-      description: |
-        Lists open issues in a Jira project that block release: open blocking
-        links and Not ready verdicts, with scores and missing items.
+      description: Lists open Jira issues blocking release.
       inputs:
         projectKey:
           title: Project key
@@ -119,4 +108,6 @@ app:
       - readiness
       - blockers
       - release
+  # Placeholder until `forge register` writes the real app id. The GitHub
+  # Actions workflow registers the app when this placeholder is still present.
   id: ari:cloud:ecosystem::app/568dc29d-c68d-4231-8cda-9e5ba5a9dfee
