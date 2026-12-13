@@ -54,7 +54,12 @@ jobs:
         run: forge settings set usage-analytics false
 
       - name: Verify Forge login
-        run: forge whoami --non-interactive
+        run: |
+          FORGE_API_TOKEN="$(printf '%s' "$FORGE_API_TOKEN" | tr -d '[:space:]')"
+          FORGE_EMAIL="$(printf '%s' "$FORGE_EMAIL" | tr -d '[:space:]')"
+          export FORGE_API_TOKEN FORGE_EMAIL
+          echo "Forge email length ${#FORGE_EMAIL}, token length ${#FORGE_API_TOKEN}"
+          forge whoami --non-interactive --verbose
 
       - name: Provision demo site
         run: forge site provision --non-interactive
