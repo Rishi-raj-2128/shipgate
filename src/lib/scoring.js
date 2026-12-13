@@ -55,15 +55,19 @@ export function extractAcceptanceCriteria(description) {
     /acceptance criteria|definition of done|done when|success criteria/i.test(line)
   );
   const givenWhenThen = lines.filter((line) => /^(given|when|then)\b/i.test(line));
+  const givenClauses = body.match(/Given [^.]+\./gi) || [];
   const checklist = lines.filter((line) => /^[-*•]\s+/.test(line) || /^\d+[.)]\s+/.test(line));
 
   let items = [];
   if (headingIndex >= 0) {
     items = lines.slice(headingIndex + 1).filter((line) => !/^[A-Z][A-Za-z ]{2,30}:$/.test(line));
+    if (items.length < 2 && givenClauses.length >= 2) items = givenClauses;
   } else if (givenWhenThen.length >= 2) {
     items = givenWhenThen;
+  } else if (givenClauses.length >= 2) {
+    items = givenClauses;
   }
-  const found = headingIndex >= 0 || givenWhenThen.length >= 2;
+  const found = headingIndex >= 0 || givenWhenThen.length >= 2 || givenClauses.length >= 2;
   return {
     found,
     items: items.slice(0, 8),
