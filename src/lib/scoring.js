@@ -197,7 +197,7 @@ export function evaluateIssue(issue, now = new Date()) {
     planning === 10 ? 'Planned with priority and date.' : 'Planning fields are incomplete.');
 
   // 5. Blockers and links, 15 points.
-  const links = Array.isArray(issue.links) ? issue.links : [];
+  const links = Array.isArray(issue.links) ? issue.links.filter(Boolean) : [];
   const openBlockers = links.filter((link) => link.blocking && !link.done);
   const doneBlockers = links.filter((link) => link.blocking && link.done);
   for (const link of openBlockers) {
