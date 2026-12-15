@@ -9,8 +9,11 @@ export function adfToText(node) {
   if (node.type === 'hardBreak') return '\n';
   if (node.type === 'mention') return node.attrs?.text || '';
   if (node.type === 'emoji') return node.attrs?.shortName || '';
-  if (node.type === 'date') return node.attrs?.timestamp
-    ? new Date(Number(node.attrs.timestamp)).toISOString().slice(0, 10) : '';
+  if (node.type === 'date') {
+    if (!node.attrs?.timestamp) return '';
+    const when = new Date(Number(node.attrs.timestamp));
+    return Number.isNaN(when.getTime()) ? '' : when.toISOString().slice(0, 10);
+  }
   if (node.type === 'status') return node.attrs?.text || '';
   if (node.type === 'inlineCard' || node.type === 'blockCard') return node.attrs?.url || '';
   if (node.type === 'media') return node.attrs?.alt || '';
@@ -41,7 +44,10 @@ export function stripHtml(html) {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#(\d+);/g, (entity, code) => {
+      const point = Number(code);
+      return point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+    })
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -55,7 +61,8 @@ function isDone(fields) {
 
 export function normalizeLinks(issueLinks = []) {
   const seen = new Set();
-  return issueLinks.map((link) => {
+  const links = Array.isArray(issueLinks) ? issueLinks : [];
+  return links.filter((link) => link && typeof link === 'object').map((link) => {
     const inward = link.inwardIssue;
     const outward = link.outwardIssue;
     const other = inward || outward || {};
@@ -94,9 +101,10 @@ export function normalizeIssue(raw, extras = {}) {
     dueDate: fields.duedate || null,
     created: fields.created || null,
     updated: fields.updated || null,
-    labels: fields.labels || [],
+    labels: Array.isArray(fields.labels) ? fields.labels : [],
     links: normalizeLinks(fields.issuelinks || []),
-    comments: (extras.comments || [])
+    comments: (Array.isArray(extras.comments) ? extras.comments : [])
+      .filter((comment) => comment && typeof comment === 'object')
       .map((comment) => ({
         id: comment.id || null,
         author: comment.author?.displayName || 'unknown',
@@ -105,8 +113,10 @@ export function normalizeIssue(raw, extras = {}) {
       }))
       .sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')))
       .slice(-200),
-    remoteLinks: (extras.remoteLinks || []).slice(0, 50),
-    confluencePages: extras.confluencePages || []
+    remoteLinks: (Array.isArray(extras.remoteLinks) ? extras.remoteLinks : [])
+      .filter((link) => link && typeof link === 'object').slice(0, 50),
+    confluencePages: (Array.isArray(extras.confluencePages) ? extras.confluencePages : [])
+      .filter((page) => page && typeof page === 'object')
   };
 }
 
@@ -115,19 +125,15 @@ export function confluencePageIdFromUrl(url) {
   let parsed;
   try { parsed = new URL(url); } catch { return null; }
   if (!['http:', 'https:'].includes(parsed.protocol)) return null;
-  if (!parsed.pathname.includes('/wiki') && !parsed.hostname.endsWith('.atlassian.net')) return null;
-  const patterns = [
-    /\/pages\/(\d+)/,
-    /pageId=(\d+)/,
-    /\/wiki\/spaces\/[^/]+\/pages\/(\d+)/
-  ];
-  for (const pattern of patterns) {
-    const match = url.match(pattern);
-    if (match) return match[1];
-  }
-  return null;
+  // Only Atlassian Cloud hosts. A page id lifted from any other
+  // host would be fetched from the installed Confluence site,
+  // silently reading an unrelated page as evidence.
+  if (!parsed.hostname.endsWith('.atlassian.net')) return null;
+  const pathMatch = parsed.pathname.match(/\/pages\/(\d+)(?:\/|$)/);
+  if (pathMatch) return pathMatch[1];
+  const pageId = parsed.searchParams.get('pageId');
+  return pageId && /^\d+$/.test(pageId) ? pageId : null;
 }
-
 export function textToAdf(text) {
   const paragraphs = String(text).split(/\n{2,}/).filter(Boolean);
   return {

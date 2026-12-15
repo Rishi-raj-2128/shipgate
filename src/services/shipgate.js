@@ -33,14 +33,18 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Bounded retry for transient upstream failures only. Auth and permission
 // failures are never retried, and total attempts stay small so a panel load
 // cannot hammer Jira.
-async function requestWithRetry(makeRequest, service, subject) {
+export async function requestWithRetry(makeRequest, service, subject, options = {}) {
+  // Mutations pass retry false: a comment POST that Jira
+  // accepted but whose response was lost must never be sent
+  // again, or the thread gets the same report twice.
+  const maxAttempts = options.retry === false ? 1 : 3;
   let lastStatus = null;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     let response;
     try {
       response = await makeRequest();
     } catch {
-      if (attempt === 2) {
+      if (attempt === maxAttempts - 1) {
         throw new ShipGateError(
           'network_error',
           `${service} could not be reached. Check the connection and try again.`
@@ -51,7 +55,7 @@ async function requestWithRetry(makeRequest, service, subject) {
     }
     if (response.ok) return response;
     lastStatus = response.status;
-    if (!isRetryableStatus(response.status) || attempt === 2) break;
+    if (!isRetryableStatus(response.status) || attempt === maxAttempts - 1) break;
     const retryAfter = Number(response.headers?.get?.('retry-after'));
     await sleep(Number.isFinite(retryAfter) && retryAfter > 0
       ? Math.min(retryAfter * 1000, 3000)
@@ -69,8 +73,10 @@ async function jiraJson(path, subject) {
   return response.json();
 }
 
-// Comments paginate with startAt. Fetch newest relevant history up to a cap
-// and report truncation instead of silently scoring partial discussion.
+// Comments paginate newest first up to a cap, so recent
+// decisions, risks and the existing report marker are the
+// ones scored and matched. Truncation is reported instead of
+// silently scoring partial discussion.
 async function fetchComments(issueKey, warnings) {
   const comments = [];
   let startAt = 0;
@@ -78,7 +84,7 @@ async function fetchComments(issueKey, warnings) {
   try {
     while (comments.length < Math.min(total, LIMITS.comments)) {
       const data = await jiraJson(
-        route`/rest/api/3/issue/${issueKey}/comment?startAt=${startAt}&maxResults=${LIMITS.commentPageSize}&orderBy=created`,
+        route`/rest/api/3/issue/${issueKey}/comment?startAt=${startAt}&maxResults=${LIMITS.commentPageSize}&orderBy=-created`,
         `comments on ${issueKey}`
       );
       const page = data.comments || [];
@@ -92,7 +98,7 @@ async function fetchComments(issueKey, warnings) {
     return comments;
   }
   if (total > comments.length) {
-    warnings.push(`Only the first ${comments.length} of ${total} comments were scored.`);
+    warnings.push(`Only the newest ${comments.length} of ${total} comments were scored.`);
   }
   return comments;
 }
@@ -259,7 +265,7 @@ export async function getProjectDashboard(projectKey) {
       assignee: issue.assignee,
       priority: issue.priority,
       dueDate: issue.dueDate,
-      overdue: Boolean(issue.dueDate && new Date(issue.dueDate) < now && !issue.done),
+      overdue: Boolean(issue.dueDate && String(issue.dueDate).slice(0, 10) < now.toISOString().slice(0, 10) && !issue.done),
       staleDays,
       score: report.score,
       verdict: report.verdict,
@@ -339,7 +345,8 @@ export async function postReadinessComment(issueKey) {
       }
     ),
     'Jira',
-    `comment on ${report.key}`
+    `comment on ${report.key}`,
+    { retry: false }
   );
   const comment = await response.json();
   return {

@@ -188,3 +188,93 @@ test('outward blocks link does not block this issue', () => {
   });
   assert.equal(issue.links[0].blocking, false);
 });
+
+test('audit fixes: malformed payloads never throw', async () => {
+  const { normalizeLinks } = await import('../src/lib/normalize.js');
+  assert.deepEqual(normalizeLinks(null), []);
+  assert.deepEqual(normalizeLinks({}), []);
+  assert.deepEqual(normalizeLinks([null, 42]), []);
+  const issue = normalizeIssue(
+    { key: 'X-1', fields: { issuelinks: [null] } },
+    { comments: [null], remoteLinks: [null], confluencePages: [null] }
+  );
+  assert.deepEqual(issue.links, []);
+  assert.deepEqual(issue.comments, []);
+  assert.equal(adfToText({ type: 'date', attrs: { timestamp: 'not-a-date' } }), '');
+  assert.match(stripHtml('a &#999999999; b'), /a/);
+  const report = evaluateIssue(null, NOW);
+  assert.equal(report.verdict, 'Not ready');
+  const nullEntries = evaluateIssue(
+    { key: 'X-2', comments: [null], links: [null], confluencePages: [null], remoteLinks: [null] },
+    NOW
+  );
+  assert.ok(nullEntries.score >= 0);
+});
+
+test('audit fixes: confluence urls must be atlassian hosts', () => {
+  assert.equal(confluencePageIdFromUrl('https://evil.example/wiki/spaces/X/pages/123'), null);
+  assert.equal(confluencePageIdFromUrl('https://x.atlassian.net/browse/SHIP-1#pageId=999'), null);
+  assert.equal(confluencePageIdFromUrl('https://team.atlassian.net/wiki/spaces/ENG/pages/42/Spec'), '42');
+  assert.equal(confluencePageIdFromUrl('https://team.atlassian.net/wiki/pages/viewpage.action?pageId=999'), '999');
+});
+
+test('audit fixes: priority lowest, median, fingerprint material fields', () => {
+  assert.equal(priorityWeight('Lowest'), 0);
+  assert.ok(priorityWeight('Low') > priorityWeight('Lowest'));
+  const rows = [40, 60, 80, 100].map((score) => ({ score, verdict: 'Caution', blockers: [], assignee: 'A' }));
+  assert.equal(summarizeRows(rows).median, 70);
+  const report = evaluateIssue(CALIBRATION[0].issue, NOW);
+  const statusChanged = { ...report, status: 'In Progress' };
+  assert.notEqual(reportFingerprint(report), reportFingerprint(statusChanged));
+  const riskChanged = { ...report, risks: ['New risk appeared'] };
+  assert.notEqual(reportFingerprint(report), reportFingerprint(riskChanged));
+  const fingerprint = reportFingerprint(report);
+  assert.equal(
+    findExistingReportComment([{ id: '9', bodyText: `see ShipGate report fingerprint: ${fingerprint} extra` }], fingerprint),
+    null
+  );
+});
+
+test('audit fixes: acceptance heading must be a heading', async () => {
+  const { extractAcceptanceCriteria } = await import('../src/lib/scoring.js');
+  assert.equal(extractAcceptanceCriteria('Acceptance criteria are not defined').found, false);
+  assert.equal(extractAcceptanceCriteria('Acceptance criteria:\n- One\n- Two').found, true);
+  const stopped = extractAcceptanceCriteria(
+    'Acceptance criteria:\n- Given a then b shows\nNotes:\n- unrelated one\n- unrelated two\n- unrelated three'
+  );
+  assert.equal(stopped.items.length, 1);
+});
+
+test('audit fixes: negated clause does not hide later risk', () => {
+  const hits = riskWordsIn('No risk remains, but the blocker is still open.');
+  assert.ok(hits.includes('blocker'));
+});
+
+test('audit fixes: invalid dates earn no planning or freshness points', () => {
+  const report = evaluateIssue(
+    { ...CALIBRATION[0].issue, dueDate: 'not-a-date', updated: 'garbage' },
+    NOW
+  );
+  const planning = report.checks.find((check) => check.id === 'planning');
+  const freshness = report.checks.find((check) => check.id === 'freshness');
+  assert.equal(planning.points, 5);
+  assert.ok(freshness.points < 10);
+  assert.ok(report.missing.includes('due date'));
+});
+
+test('audit fixes: comment post is never retried', async () => {
+  const { requestWithRetry } = await import('../src/services/shipgate.js');
+  let calls = 0;
+  await assert.rejects(
+    requestWithRetry(async () => { calls += 1; throw new Error('network'); }, 'Jira', 'comment', { retry: false })
+  );
+  assert.equal(calls, 1);
+  let readCalls = 0;
+  const ok = await requestWithRetry(async () => {
+    readCalls += 1;
+    if (readCalls < 2) return { ok: false, status: 503, headers: { get: () => null } };
+    return { ok: true, status: 200 };
+  }, 'Jira', 'issue');
+  assert.equal(ok.status, 200);
+  assert.equal(readCalls, 2);
+});

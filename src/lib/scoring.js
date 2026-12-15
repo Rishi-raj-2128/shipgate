@@ -27,7 +27,7 @@ function containsAny(haystack, words) {
 const NEGATED_RISK = /\b(no|not|never|without)\b[^.]{0,30}\b(risk|blocker|blocked|concern|delay|missing)\b|\b(risk|blocker|concern|delay)\b[^.]{0,30}\b(resolved|cleared|gone|removed|closed)\b/i;
 
 export function riskWordsIn(body) {
-  const sentences = String(body || '').split(/(?<=[.!?])\s+/);
+  const sentences = String(body || '').split(/(?<=[.!?])\s+|;\s*|,\s+but\s+/i);
   const hits = new Set();
   for (const sentence of sentences) {
     if (NEGATED_RISK.test(sentence)) continue;
@@ -51,23 +51,32 @@ export function extractAcceptanceCriteria(description) {
   const body = text(description);
   if (!body) return { found: false, items: [], evidence: '' };
   const lines = body.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  // A heading line, not a sentence that merely mentions the
+  // phrase: "Acceptance criteria are not defined" is the
+  // opposite of criteria and must not bypass the gate.
   const headingIndex = lines.findIndex((line) =>
-    /acceptance criteria|definition of done|done when|success criteria/i.test(line)
+    /^#{0,6}\s*(acceptance criteria|definition of done|done when|success criteria)\s*:?$/i.test(line)
   );
   const givenWhenThen = lines.filter((line) => /^(given|when|then)\b/i.test(line));
   const givenClauses = body.match(/Given [^.]+\./gi) || [];
-  const checklist = lines.filter((line) => /^[-*•]\s+/.test(line) || /^\d+[.)]\s+/.test(line));
+  const checklist = lines.filter((line) => /^[-*\u2022]\s+/.test(line) || /^\d+[.)]\s+/.test(line));
 
   let items = [];
   if (headingIndex >= 0) {
-    items = lines.slice(headingIndex + 1).filter((line) => !/^[A-Z][A-Za-z ]{2,30}:$/.test(line));
+    // Stop at the next section heading so unrelated sections
+    // cannot inflate the criteria count.
+    for (const line of lines.slice(headingIndex + 1)) {
+      if (/^#{1,6}\s+/.test(line) || /^[A-Z][A-Za-z ]{2,30}:$/.test(line)) break;
+      items.push(line);
+    }
     if (items.length < 2 && givenClauses.length >= 2) items = givenClauses;
   } else if (givenWhenThen.length >= 2) {
     items = givenWhenThen;
   } else if (givenClauses.length >= 2) {
     items = givenClauses;
   }
-  const found = headingIndex >= 0 || givenWhenThen.length >= 2 || givenClauses.length >= 2;
+  const found = (headingIndex >= 0 && items.length > 0) ||
+    givenWhenThen.length >= 2 || givenClauses.length >= 2;
   return {
     found,
     items: items.slice(0, 8),
@@ -77,7 +86,6 @@ export function extractAcceptanceCriteria(description) {
       : ''
   };
 }
-
 function daysBetween(fromIso, toDate) {
   const from = new Date(fromIso);
   if (Number.isNaN(from.getTime())) return null;
@@ -89,7 +97,8 @@ function daysBetween(fromIso, toDate) {
  * @param {object} issue Normalized issue from normalizeIssue.
  * @param {Date} [now] Injectable clock for tests.
  */
-export function evaluateIssue(issue, now = new Date()) {
+export function evaluateIssue(input, now = new Date()) {
+  const issue = input && typeof input === 'object' ? input : {};
   const checks = [];
   const risks = [];
   const blockers = [];
@@ -180,7 +189,9 @@ export function evaluateIssue(issue, now = new Date()) {
     missing.push('priority');
     nextActions.push('Set a priority.');
   }
-  if (issue.dueDate) {
+  const dueDateValid = Boolean(issue.dueDate) &&
+    !Number.isNaN(new Date(issue.dueDate).getTime());
+  if (dueDateValid) {
     planning += 5;
     planningEvidence.push(`Due date field: ${issue.dueDate}`);
     const overdueDays = daysBetween(issue.dueDate, now);
@@ -197,7 +208,7 @@ export function evaluateIssue(issue, now = new Date()) {
     planning === 10 ? 'Planned with priority and date.' : 'Planning fields are incomplete.');
 
   // 5. Blockers and links, 15 points.
-  const links = Array.isArray(issue.links) ? issue.links.filter(Boolean) : [];
+  const links = Array.isArray(issue.links) ? issue.links.filter((l) => l && typeof l === 'object') : [];
   const openBlockers = links.filter((link) => link.blocking && !link.done);
   const doneBlockers = links.filter((link) => link.blocking && link.done);
   for (const link of openBlockers) {
@@ -221,7 +232,7 @@ export function evaluateIssue(issue, now = new Date()) {
   }
 
   // 6. Discussion and decisions, 10 points.
-  const comments = Array.isArray(issue.comments) ? issue.comments : [];
+  const comments = Array.isArray(issue.comments) ? issue.comments.filter((c) => c && typeof c === 'object') : [];
   const decisionComments = comments.filter(
     (comment) => containsAny(comment.body || '', DECISION_WORDS).length > 0
   );
@@ -256,8 +267,8 @@ export function evaluateIssue(issue, now = new Date()) {
   }
 
   // 7. Evidence links, 10 points.
-  const confluence = Array.isArray(issue.confluencePages) ? issue.confluencePages : [];
-  const remoteLinks = Array.isArray(issue.remoteLinks) ? issue.remoteLinks : [];
+  const confluence = Array.isArray(issue.confluencePages) ? issue.confluencePages.filter((pg) => pg && typeof pg === 'object') : [];
+  const remoteLinks = Array.isArray(issue.remoteLinks) ? issue.remoteLinks.filter((l) => l && typeof l === 'object') : [];
   if (confluence.length > 0) {
     const withDecision = confluence.filter((page) =>
       containsAny(page.excerpt || '', DECISION_WORDS).length > 0);
@@ -293,9 +304,14 @@ export function evaluateIssue(issue, now = new Date()) {
       `Updated field: ${issue.updated}, ${staleDays} days ago; status ${issue.status || 'unknown'}`,
       'Issue is going stale.');
     risks.push(`Not updated in ${staleDays} days.`);
+  } else if (staleDays === null) {
+    add('freshness', 'Status and freshness', 6, 10,
+      `Status field: ${issue.status || 'unknown'}; updated field missing or unreadable`,
+      'Freshness cannot be proven from the updated field.');
+    risks.push('Updated field is missing or unreadable, so freshness is unproven.');
   } else {
     add('freshness', 'Status and freshness', 10, 10,
-      `Status field: ${issue.status || 'unknown'}; updated ${issue.updated || 'recently'}`,
+      `Status field: ${issue.status || 'unknown'}; updated ${issue.updated}`,
       'Issue is current.');
   }
 
