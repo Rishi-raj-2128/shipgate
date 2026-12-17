@@ -1,5 +1,13 @@
 # ShipGate
 
+[![CI](https://github.com/Sharif899/shipgate/actions/workflows/ci.yml/badge.svg)](https://github.com/Sharif899/shipgate/actions/workflows/ci.yml)
+
+Submitted: https://devpost.com/software/shipgate-2t9dpi
+
+Demo: https://youtu.be/NJDvOeCxF_8
+
+Tests: 40 passed.
+
 ShipGate checks whether Jira work is ready to start or ship. It reads the
 issue, its comments, linked issues, remote links and linked Confluence pages,
 then produces a deterministic score from 0 to 100 with a verdict of Ready,
@@ -8,14 +16,6 @@ a team can argue with the evidence instead of arguing with a model.
 
 Built for Codegeist 2026 in the Apps for Software Teams category, targeting
 the Best app with Atlassian MCP bonus and the Best Agents bonus.
-
-Live proof on the demo site, checked 13 December 2026: SHIP-3 scored
-94 of 100, Ready, confidence high, with the linked Confluence specification
-read and its decision language cited. SHIP-2 scored 49 of 100, Not ready,
-confidence high, capped by the open blocker gate because SHIP-1 was still
-in progress. The project dashboard ranked six open issues fix first, and
-posting an unchanged report comment again was blocked as a duplicate.
-33 tests pass.
 
 ## What it does
 
@@ -87,8 +87,8 @@ forge deploy
 forge install --demo-site --product Jira --confirm-scopes
 ```
 
-The app is registered and the manifest carries its real app id. It is
-deployed and installed on the demo site for Jira and Confluence.
+The manifest ships with a placeholder app id. The register command writes the
+real id into manifest.yml. Until then the app cannot deploy, by design.
 
 ### GitHub Actions route
 
@@ -107,8 +107,6 @@ later runs reuse the same app.
 | read:jira-work | Read issues, comments, links and search |
 | write:jira-work | Post the readiness report as a comment |
 | read:confluence-content.all | Read linked Confluence specification pages |
-| read:page:confluence | Read the linked Confluence page through the v2 API |
-| read:space:confluence | Resolve the space that owns the linked page |
 
 All Jira and Confluence calls run as the viewing user, so ShipGate only ever
 sees what that user can see.
@@ -150,9 +148,8 @@ under five minutes.
    description, and the viewing user needs access to that page.
 4. Risk detection in comments is keyword based. It surfaces comments for a
    human to read; it does not claim sentiment analysis.
-5. The dashboard score can read lower than the panel score for the same
-   issue because the dashboard skips comments and Confluence reads. Both
-   views name what they used, so the gap is explained, never hidden.
+5. The app id placeholder must be replaced by forge register before the
+   first deploy. The workflow does this automatically.
 
 ## Tests
 
@@ -170,3 +167,7 @@ ADF flattening, link normalization and Confluence URL parsing.
 1. docs/architecture.md for layers, data flow and failure behaviour.
 2. docs/threat-model.md for trust boundaries, scopes and residual risks.
 3. docs/demo-seed.md for the exact demo data and recording order.
+
+## Licence
+
+MIT. See LICENSE.
