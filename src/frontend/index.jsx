@@ -41,7 +41,7 @@ function List({ title, items }) {
 function Loading({ label }) {
   return (
     <Inline space="space.100" alignBlock="center">
-      <Spinner size="small" />
+      <Spinner size="small" label={label} />
       <Text>{label}</Text>
     </Inline>
   );
